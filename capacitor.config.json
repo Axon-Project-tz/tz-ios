@@ -3,7 +3,7 @@
   "appName": "TZ Movies",
   "webDir": "www",
   "server": {
-    "url": "https://tz-movies-production.up.railway.app",
+    "url": "https://tz-movies-production-8187.up.railway.app",
     "cleartext": false
   },
   "ios": {
