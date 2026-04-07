@@ -1,0 +1,113 @@
+name: Build iOS IPA (Unsigned)
+
+on:
+  workflow_dispatch:  # Manual trigger only — click "Run workflow" in GitHub
+
+jobs:
+  build-ios:
+    runs-on: macos-14          # Apple Silicon runner (M1), free for public repos
+    timeout-minutes: 30
+
+    steps:
+      # ── 1. Checkout code ─────────────────────────────────────────────
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ── 2. Setup Node.js ─────────────────────────────────────────────
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      # ── 3. Install npm dependencies ──────────────────────────────────
+      - name: Install dependencies
+        run: npm ci
+
+      # ── 4. Add iOS platform & sync ──────────────────────────────────
+      - name: Add Capacitor iOS platform
+        run: |
+          npx cap add ios || true   # "|| true" in case ios/ already exists
+          npx cap sync ios
+
+      # ── 5. Patch Info.plist for WKWebView / embeds ──────────────────
+      - name: Patch Info.plist
+        run: |
+          PLIST="ios/App/App/Info.plist"
+
+          # Allow arbitrary loads (needed for third-party embed domains)
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$PLIST" 2>/dev/null || \
+          /usr/libexec/PlistBuddy -c "Set :NSAppTransportSecurity:NSAllowsArbitraryLoads true" "$PLIST"
+
+          # Allow arbitrary loads in web content (WKWebView iframes)
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoadsInWebContent bool true" "$PLIST" 2>/dev/null || \
+          /usr/libexec/PlistBuddy -c "Set :NSAppTransportSecurity:NSAllowsArbitraryLoadsInWebContent true" "$PLIST"
+
+          # Allow inline media playback (no forced fullscreen)
+          /usr/libexec/PlistBuddy -c "Add :AllowsInlineMediaPlayback bool true" "$PLIST" 2>/dev/null || true
+
+          # Google OAuth URL scheme (reverse client ID — update if you have one)
+          # /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string com.googleusercontent.apps.YOUR_CLIENT_ID" "$PLIST"
+
+          echo "✅ Info.plist patched"
+          cat "$PLIST"
+
+      # ── 6. Patch Capacitor WKWebView config ─────────────────────────
+      - name: Patch WKWebView configuration
+        run: |
+          # Enable inline media playback and disable requiring user action
+          CONFIG_FILE="ios/App/App/capacitor.config.json"
+          if [ -f "$CONFIG_FILE" ]; then
+            # Use node to merge iOS-specific settings
+            node -e "
+              const fs = require('fs');
+              const cfg = JSON.parse(fs.readFileSync('$CONFIG_FILE', 'utf8'));
+              cfg.ios = {
+                ...cfg.ios,
+                allowsInlineMediaPlayback: true,
+                mediaTypesRequiringUserActionForPlayback: 'none'
+              };
+              fs.writeFileSync('$CONFIG_FILE', JSON.stringify(cfg, null, 2));
+              console.log('✅ capacitor.config.json patched');
+            "
+          fi
+
+      # ── 7. Build .app (unsigned, for simulator arch = any device) ───
+      - name: Build unsigned .app
+        run: |
+          cd ios/App
+          xcodebuild \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            -derivedDataPath build \
+            clean build | tail -20
+
+      # ── 8. Package .app into .ipa ───────────────────────────────────
+      - name: Package IPA
+        run: |
+          APP_PATH=$(find ios/App/build -name "App.app" -type d | head -1)
+          echo "Found .app at: $APP_PATH"
+
+          mkdir -p export/Payload
+          cp -r "$APP_PATH" export/Payload/
+          cd export
+          zip -r ../TZMovies-unsigned.ipa Payload
+          cd ..
+          echo "✅ IPA created: TZMovies-unsigned.ipa"
+          ls -lh TZMovies-unsigned.ipa
+
+      # ── 9. Upload IPA as artifact ───────────────────────────────────
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TZMovies-unsigned-ipa
+          path: TZMovies-unsigned.ipa
+          retention-days: 30

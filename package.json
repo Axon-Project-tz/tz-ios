@@ -1,0 +1,19 @@
+{
+  "name": "tz-movies-ios",
+  "version": "1.0.0",
+  "description": "TZ Movies iOS App",
+  "main": "index.js",
+  "scripts": {
+    "cap:init": "npx cap add ios",
+    "cap:sync": "npx cap sync ios",
+    "cap:open": "npx cap open ios",
+    "build": "npx cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/ios": "^6.0.0",
+    "@capacitor/core": "^6.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.0.0"
+  }
+}

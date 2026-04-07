@@ -1,0 +1,16 @@
+{
+  "appId": "com.tz.movies",
+  "appName": "TZ Movies",
+  "webDir": "www",
+  "server": {
+    "url": "https://tz-movies-production.up.railway.app",
+    "cleartext": false
+  },
+  "ios": {
+    "backgroundColor": "#090909",
+    "contentInset": "automatic",
+    "allowsLinkPreview": false,
+    "scrollEnabled": true,
+    "limitsNavigationsToAppBoundDomains": false
+  }
+}
